@@ -1,10 +1,38 @@
-const { handler, body, str, HttpError, methodNotAllowed } = require('./_lib');
+const { handler, backend, body, str, HttpError, methodNotAllowed } = require('./_lib');
 
-// POST /api/teach { teacher: { name, subject, instructions }, messages: [{ role, content }] }
+// POST /api/teach { teacher_id, lesson_id, messages: [{ role, content }] }
 // Streams the next part of the lesson as plain text: one JSON object per line
-// (see the board protocol in the system prompt below).
+// (see the board protocol in the system prompt below). The student's prepaid minutes
+// are checked first; afterwards the spoken time of this part is charged and a final
+// {"t":"balance","seconds":N} line tells the page the new balance.
 
-const MODEL = () => process.env.PARZBAN_MODEL || 'claude-sonnet-5-5';
+const MODELS = {
+  sonnet: () => process.env.PARZBAN_SONNET_MODEL || 'claude-sonnet-5-5',
+  haiku: () => process.env.PARZBAN_HAIKU_MODEL || 'claude-haiku-5-5',
+};
+// USD per million tokens: input, output, cache read, cache write (approximate; for the admin's cost view).
+const PRICES = {
+  sonnet: [2, 10, 0.1, 2.5],
+  haiku: [0.1, 0.5, 0.01, 0.125],
+};
+
+function costUsd(kind, u) {
+  const [inp, out, read, write] = PRICES[kind] || PRICES.sonnet;
+  return ((u.input_tokens || 0) * inp + (u.output_tokens || 0) * out
+    + (u.cache_read_input_tokens || 0) * read + (u.cache_creation_input_tokens || 0) * write) / 1e6;
+}
+
+// Spoken time of a lesson part, estimated from what the teacher says (about 14 letters a second).
+function spokenSeconds(text) {
+  let total = 0;
+  for (const raw of String(text).split('\n')) {
+    let o;
+    try { o = JSON.parse(raw.trim()); } catch { continue; }
+    if (o && o.t === 'step') total += Math.max(1.5, String(o.say || '').length / 14 + 0.4);
+    else if (o && o.t === 'page') total += 1;
+  }
+  return Math.ceil(total);
+}
 
 function systemPrompt(t) {
   const instructions = (t.instructions || '').trim() || '(none yet)';
@@ -111,13 +139,18 @@ module.exports = handler(async (req, res) => {
   if (!key) throw new HttpError(503, 'Claude-ի բանալին կարգաւորուած չէ (ANTHROPIC_API_KEY)։');
 
   const b = body(req);
-  const t = b.teacher && typeof b.teacher === 'object' ? b.teacher : {};
-  const teacher = {
-    name: str(t.name, 80).trim() || 'Դասախօս',
-    subject: str(t.subject, 300).trim(),
-    instructions: str(t.instructions, 8000),
-  };
+  const start = await backend('/internal/teach-start', { user_id: req.uid, teacher_id: Number.parseInt(b.teacher_id, 10) });
+  if (start.balance_seconds <= 0) throw new HttpError(402, 'Րոպէներդ սպառուել են։ Լիցքաւորիր հաշիւդ, որ շարունակես։');
+  const teacher = start.teacher;
+  const kind = MODELS[teacher.model] ? teacher.model : 'sonnet';
   const messages = prepareMessages(b.messages);
+
+  // Prompt caching: the instructions and everything up to the latest message are cached,
+  // so the next part re-reads them at about a tenth of the price.
+  const last = messages[messages.length - 1];
+  const apiMessages = messages.map((m) => (m === last
+    ? { role: m.role, content: [{ type: 'text', text: m.content, cache_control: { type: 'ephemeral' } }] }
+    : m));
 
   const upstream = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -127,11 +160,11 @@ module.exports = handler(async (req, res) => {
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
-      model: MODEL(),
+      model: MODELS[kind](),
       max_tokens: 4000,
       stream: true,
-      system: systemPrompt(teacher),
-      messages,
+      system: [{ type: 'text', text: systemPrompt(teacher), cache_control: { type: 'ephemeral' } }],
+      messages: apiMessages,
     }),
   });
 
@@ -151,34 +184,59 @@ module.exports = handler(async (req, res) => {
   const reader = upstream.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  let text = '';
   let closed = false;
+  const usage = {};
   req.on('close', () => {
     closed = true;
     reader.cancel().catch(() => {});
   });
 
-  while (!closed) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let idx;
-    while ((idx = buffer.indexOf('\n')) >= 0) {
-      const line = buffer.slice(0, idx).trim();
-      buffer = buffer.slice(idx + 1);
-      if (!line.startsWith('data:')) continue;
-      let evt;
-      try { evt = JSON.parse(line.slice(5)); } catch { continue; }
-      if (evt.type === 'content_block_delta' && evt.delta && evt.delta.type === 'text_delta') {
-        res.write(evt.delta.text);
-      } else if (evt.type === 'message_delta' && evt.delta && evt.delta.stop_reason === 'max_tokens') {
-        res.write('\n{"t":"continue"}\n');
-      } else if (evt.type === 'error') {
-        res.write(`\n{"t":"error","message":${JSON.stringify((evt.error && evt.error.message) || 'Claude error')}}\n`);
+  try {
+    while (!closed) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, idx).trim();
+        buffer = buffer.slice(idx + 1);
+        if (!line.startsWith('data:')) continue;
+        let evt;
+        try { evt = JSON.parse(line.slice(5)); } catch { continue; }
+        if (evt.type === 'message_start' && evt.message && evt.message.usage) {
+          Object.assign(usage, evt.message.usage);
+        } else if (evt.type === 'content_block_delta' && evt.delta && evt.delta.type === 'text_delta') {
+          text += evt.delta.text;
+          res.write(evt.delta.text);
+        } else if (evt.type === 'message_delta') {
+          if (evt.usage) Object.assign(usage, evt.usage);
+          if (evt.delta && evt.delta.stop_reason === 'max_tokens') res.write('\n{"t":"continue"}\n');
+        } else if (evt.type === 'error') {
+          res.write(`\n{"t":"error","message":${JSON.stringify((evt.error && evt.error.message) || 'Claude error')}}\n`);
+        }
       }
     }
+  } finally {
+    // Charge what was generated, even if the student left in the middle.
+    const seconds = spokenSeconds(text);
+    try {
+      const charged = await backend('/internal/charge', {
+        user_id: req.uid,
+        seconds,
+        cost_usd: costUsd(kind, usage),
+        usage: { model: kind, ...usage },
+        ref: `lesson ${Number.parseInt(b.lesson_id, 10) || ''} · teacher ${teacher.id}`,
+      });
+      if (!closed) res.write(`\n{"t":"balance","seconds":${Number(charged.balance_seconds) || 0}}\n`);
+    } catch (err) {
+      console.error('Charge failed', err);
+    }
+    res.end();
   }
-  res.end();
 });
 
 module.exports.systemPrompt = systemPrompt;
 module.exports.prepareMessages = prepareMessages;
+module.exports.spokenSeconds = spokenSeconds;
+module.exports.costUsd = costUsd;

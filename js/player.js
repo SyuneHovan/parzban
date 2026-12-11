@@ -131,10 +131,7 @@ export class Player {
       try {
         const res = await api('/teach', {
           method: 'POST',
-          body: {
-            teacher: { name: this.teacher.name, subject: this.teacher.subject, instructions: this.teacher.instructions },
-            messages,
-          },
+          body: { teacher_id: this.teacher.id, lesson_id: this.lesson.id, messages },
           raw: true,
           signal: seg.controller.signal,
         });
@@ -145,6 +142,7 @@ export class Player {
           const o = parseLine(raw);
           if (!o) return;
           if (o.t === 'error') { seg.error = o.message || 'Սխալ'; return; }
+          if (o.t === 'balance') { if (this.ui.balance) this.ui.balance(o.seconds); return; }
           if (seg.terminal) return;
           seg.lines.push(JSON.stringify(o));
           if (TERMINAL.has(o.t)) seg.terminal = o.t;
@@ -167,7 +165,7 @@ export class Player {
         }
         take(buf);
       } catch (err) {
-        if (err.name !== 'AbortError') seg.error = err.message;
+        if (err.name !== 'AbortError') { seg.error = err.message; seg.status = err.status; }
       } finally {
         seg.done = true;
         wake();
@@ -371,7 +369,7 @@ export class Player {
     if (!alive()) return;
     if (seg.error && !seg.played.length) {
       this.setState('error');
-      this.ui.error(seg.error, () => this.run(this.request(seg.messages)));
+      this.ui.error(seg.error, () => this.run(this.request(seg.messages)), seg.status);
       return;
     }
 

@@ -6,26 +6,26 @@ export const W = 1600;
 export const H = 900;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export const COLORS = {
-  ink: '#1D3557',
-  black: '#1F2328',
-  red: '#C8312F',
-  green: '#1F7A6F',
-  blue: '#2563A8',
-  purple: '#6A3FA0',
-  orange: '#B0570F',
-  gray: '#5F6670',
-  grey: '#5F6670',
-  yellow: '#E0B21B',
-};
-const HIGHLIGHT = '#F6D55C';
+// Marker colors are CSS variables (css/app.css), so they follow the light / dark theme.
+const NAMES = ['ink', 'red', 'green', 'blue', 'purple', 'orange', 'gray', 'yellow'];
+const ALIASES = { black: 'ink', grey: 'gray' };
+const HIGHLIGHT = 'var(--m-highlight)';
 
-const color = (c) => COLORS[String(c || 'ink').toLowerCase()] || (/^#[0-9a-f]{3,8}$/i.test(c || '') ? c : COLORS.ink);
+const color = (c) => {
+  const n = ALIASES[String(c || 'ink').toLowerCase()] || String(c || 'ink').toLowerCase();
+  if (NAMES.includes(n)) return `var(--m-${n})`;
+  return /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : 'var(--m-ink)';
+};
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
 function svg(tag, attrs = {}, parent) {
   const el = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) if (v !== undefined && v !== null) el.setAttribute(k, v);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null) continue;
+    // CSS variables only work through style, not through SVG attributes
+    if ((k === 'fill' || k === 'stroke') && String(v).startsWith('var(')) el.style.setProperty(k, v);
+    else el.setAttribute(k, v);
+  }
   if (parent) parent.appendChild(el);
   return el;
 }
@@ -535,7 +535,7 @@ export class Board {
     const sx = niceStep(xmax - xmin), sy = niceStep(ymax - ymin, 6);
 
     if (a.grid) {
-      const grid = svg('g', { stroke: '#D9DEE5', 'stroke-width': 1.5 }, g);
+      const grid = svg('g', { stroke: 'var(--m-grid)', 'stroke-width': 1.5 }, g);
       for (let v = Math.ceil(xmin / sx) * sx; v <= xmax + 1e-9; v += sx) {
         const [px] = map(v, 0);
         svg('line', { x1: f1(px), y1: y, x2: f1(px), y2: y + h }, grid);

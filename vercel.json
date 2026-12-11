@@ -30,16 +30,44 @@
       "destination": "https://aghbyur.vercel.app/parzban/teachers"
     },
     {
+      "source": "/api/teachers/:path*",
+      "destination": "https://aghbyur.vercel.app/parzban/teachers/:path*"
+    },
+    {
       "source": "/api/lessons",
       "destination": "https://aghbyur.vercel.app/parzban/lessons"
     },
     {
-      "source": "/api/teachers/:id",
-      "destination": "https://aghbyur.vercel.app/parzban/teachers/:id"
+      "source": "/api/lessons/:path*",
+      "destination": "https://aghbyur.vercel.app/parzban/lessons/:path*"
     },
     {
-      "source": "/api/lessons/:id",
-      "destination": "https://aghbyur.vercel.app/parzban/lessons/:id"
+      "source": "/api/admin",
+      "destination": "https://aghbyur.vercel.app/parzban/admin"
+    },
+    {
+      "source": "/api/admin/:path*",
+      "destination": "https://aghbyur.vercel.app/parzban/admin/:path*"
+    },
+    {
+      "source": "/api/auth",
+      "destination": "https://aghbyur.vercel.app/parzban/auth"
+    },
+    {
+      "source": "/api/auth/:path*",
+      "destination": "https://aghbyur.vercel.app/parzban/auth/:path*"
+    },
+    {
+      "source": "/api/me",
+      "destination": "https://aghbyur.vercel.app/parzban/me"
+    },
+    {
+      "source": "/api/shop",
+      "destination": "https://aghbyur.vercel.app/parzban/shop"
+    },
+    {
+      "source": "/api/orders",
+      "destination": "https://aghbyur.vercel.app/parzban/orders"
     }
   ]
 }

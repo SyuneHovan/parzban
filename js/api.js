@@ -1,15 +1,21 @@
-// Talking to the site's own API. Every request carries the access key.
-const KEY = 'parzban-key';
+// Talking to the site's API. Every request carries the student's login token.
+const TOKEN = 'parzban-token';
+const USER = 'parzban-user';
 
-export function getKey() {
-  try { return localStorage.getItem(KEY) || ''; } catch { return ''; }
+const store = {
+  get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+  set(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* private mode */ } },
+};
+
+export const getToken = () => store.get(TOKEN);
+
+export function setSession(token, user) {
+  store.set(TOKEN, token);
+  store.set(USER, user ? JSON.stringify(user) : '');
 }
 
-export function setKey(k) {
-  try {
-    if (k) localStorage.setItem(KEY, k);
-    else localStorage.removeItem(KEY);
-  } catch { /* private mode */ }
+export function cachedUser() {
+  try { return JSON.parse(store.get(USER) || 'null'); } catch { return null; }
 }
 
 export class ApiError extends Error {
@@ -19,12 +25,13 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path, { method = 'GET', body, raw = false, signal, key } = {}) {
+export async function api(path, { method = 'GET', body, raw = false, signal } = {}) {
+  const token = getToken();
   const res = await fetch(`/api${path}`, {
     method,
     signal,
     headers: {
-      'x-parzban-key': key ?? getKey(),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -35,7 +42,9 @@ export async function api(path, { method = 'GET', body, raw = false, signal, key
       const j = await res.json();
       if (j && j.error) msg = j.error;
     } catch { /* not JSON */ }
-    throw new ApiError(res.status, msg);
+    const err = new ApiError(res.status, msg);
+    if (res.status === 401 && token) window.dispatchEvent(new CustomEvent('parzban:logout'));
+    throw err;
   }
   if (raw) return res;
   if (res.status === 204) return null;
