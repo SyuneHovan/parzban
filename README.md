@@ -19,13 +19,13 @@
 | Ձայն. ElevenLabs (`eleven_v4`, հայերէն ու անգլերէն), իսկ եթէ այն չաշխատի կամ սահմանը սպառուի՝ անվճար eSpeak NG (`text2wav`) | `api/tts.js`, `api/voices.js` |
 | Դասախօսներ ու դասեր | `aghbyur` backend-ի `/parzban` ուղիները (`parzban.js`), Postgres աղիւսակներ `parzban_teachers`, `parzban_lessons`։ Կայքը դրանց է հասնում `vercel.json`-ի rewrites-ով։ |
 
-Claude-ը պատասխանում է JSON տողերով (`page`, `step` = ասելիք + նկարելու գործողութիւններ, `continue` / `pause` / `end`)։ Կայքը իւրաքանչիւր քայլի ձայնը ստանում է Azure-ից ու նկարում է այնքան ժամանակ, որքան տեւում է խօսքը։
+Claude-ը պատասխանում է JSON տողերով (`page`, `step` = ասելիք + նկարելու գործողութիւններ, `continue` / `pause` / `end`)։ Կայքը իւրաքանչիւր քայլի ձայնը ստանում է ElevenLabs-ից (կամ eSpeak-ից) ու նկարում է այնքան ժամանակ, որքան տեւում է խօսքը։
 
 ## Կարգաւորում Vercel-ում (Settings → Environment Variables)
 
 | Փոփոխական | Ինչ է |
 | --- | --- |
-| `PARZBAN_KEY` | Կայքի մուտքի բանալին (ինքդ հնարիր երկար գաղտնաբառ)։ Առանց դրա ոչ ոք չի կարող օգտագործել քո Claude-ի ու Azure-ի վարկը։ |
+| `PARZBAN_KEY` | Կայքի մուտքի բանալին (ինքդ հնարիր երկար գաղտնաբառ)։ Առանց դրա ոչ ոք չի կարող օգտագործել քո Claude-ի ու ElevenLabs-ի վարկը։ |
 | `ANTHROPIC_API_KEY` | console.anthropic.com → API Keys |
 | `ELEVENLABS_API_KEY` (ոչ պարտադիր) | elevenlabs.io → Developers → API Keys։ Առանց դրա խօսում է անվճար eSpeak ձայնը։ |
 | `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL` (ոչ պարտադիր) | Լռելեայն ձայնն ու մոդելը (`eleven_v4`) |
