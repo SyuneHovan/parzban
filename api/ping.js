@@ -5,6 +5,7 @@ module.exports = handler(async (req, res) => {
   res.json({
     ok: true,
     ai: Boolean(process.env.ANTHROPIC_API_KEY),
-    voice: Boolean(process.env.AZURE_SPEECH_KEY && process.env.AZURE_SPEECH_REGION),
+    voice: true, // eSpeak always works
+    eleven: Boolean(process.env.ELEVENLABS_API_KEY),
   });
 });

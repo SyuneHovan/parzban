@@ -5,7 +5,8 @@
       "maxDuration": 120
     },
     "api/tts.js": {
-      "maxDuration": 30
+      "maxDuration": 30,
+      "includeFiles": "node_modules/text2wav/**"
     }
   },
   "headers": [

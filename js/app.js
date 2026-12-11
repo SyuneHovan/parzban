@@ -12,10 +12,8 @@ const app = document.getElementById('app');
 let status = null; // { ai, voice, db }
 let cleanup = null;
 
-const VOICES = [
-  { id: 'hy-AM-AnahitNeural', name: 'Անահիտ (կին)' },
-  { id: 'hy-AM-HaykNeural', name: 'Հայկ (տղամարդ)' },
-];
+let voicesCache = null;
+const loadVoices = () => (voicesCache ||= api('/voices').catch(() => ({ voices: [], default: '' })));
 const SAMPLE = 'Բարեւ։ Ես քո դասախօսն եմ։ Եկ միասին հանգիստ ու պարզ սովորենք։';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -78,7 +76,7 @@ function setupNotes() {
   if (!status) return '';
   const notes = [];
   if (!status.ai) notes.push('Claude-ի բանալին դեռ դրուած չէ (ANTHROPIC_API_KEY)։');
-  if (!status.voice) notes.push('Ձայնը դեռ միացուած չէ (AZURE_SPEECH_KEY, AZURE_SPEECH_REGION). դասերը կ’ընթանան միայն ենթագրերով։');
+  if (!status.eleven) notes.push('ElevenLabs-ի բանալին դեռ դրուած չէ (ELEVENLABS_API_KEY). առայժմ խօսում է անվճար, բայց ռոբոտային eSpeak ձայնը։');
   if (!notes.length) return '';
   return `<div class="card notice"><strong>Կարգաւորում</strong><ul>${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul><p class="muted">Տես README-ն՝ ինչպէս աւելացնել դրանք Vercel-ում։</p></div>`;
 }
@@ -107,8 +105,10 @@ async function renderHome() {
   </main>`;
 }
 
-function teacherForm(t) {
-  const v = t || { name: '', subject: '', instructions: '', voice: VOICES[0].id, rate: -8 };
+function teacherForm(t, voices) {
+  const v = t || { name: '', subject: '', instructions: '', voice: voices.default, rate: -8 };
+  const list = voices.voices.slice();
+  if (v.voice && !list.some((x) => x.id === v.voice)) list.unshift({ id: v.voice, name: v.voice });
   return `<form class="card form" id="tform">
     <label for="f-name">Անուն</label>
     <input id="f-name" name="name" required maxlength="80" value="${esc(v.name)}" placeholder="Օր.՝ Արամ">
@@ -127,7 +127,7 @@ function teacherForm(t) {
     <fieldset>
       <legend>Ձայն</legend>
       <div class="row">
-        <select name="voice" aria-label="Ձայն">${VOICES.map((x) => `<option value="${x.id}" ${x.id === v.voice ? 'selected' : ''}>${x.name}</option>`).join('')}</select>
+        <select name="voice" aria-label="Ձայն">${list.map((x) => `<option value="${esc(x.id)}" ${x.id === v.voice ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
         <button type="button" class="btn" id="listen">▶ Լսել</button>
       </div>
       <label for="f-rate">Խօսքի արագութիւն</label>
@@ -160,7 +160,9 @@ function wireListen(form) {
     const v = formValues(form);
     btn.disabled = true;
     try {
-      audio.src = await ttsUrl(SAMPLE, v.voice, v.rate);
+      const r = await ttsUrl(SAMPLE, v.voice, v.rate, 'hy');
+      audio.src = r.url;
+      if (r.engine === 'espeak') $('.error-text', form).textContent = 'Սա պահեստային eSpeak ձայնն է. ElevenLabs-ը հիմա չի աշխատում։';
       await audio.play();
     } catch (err) {
       $('.error-text', form).textContent = `Ձայնը չաշխատեց. ${err.message}`;
@@ -171,11 +173,11 @@ function wireListen(form) {
 }
 
 async function renderTeacherForm(id) {
-  const t = id ? await api(`/teachers/${id}`) : null;
+  const [t, voices] = await Promise.all([id ? api(`/teachers/${id}`) : null, loadVoices()]);
   setTitle(t ? `${t.name} · խմբագրել` : 'Նոր դասախօս');
   app.innerHTML = `${header(t ? `#/t/${t.id}` : '#/')}<main class="wrap narrow">
     <h1>${t ? `Խմբագրել՝ ${esc(t.name)}` : 'Նոր դասախօս'}</h1>
-    ${teacherForm(t)}
+    ${teacherForm(t, voices)}
   </main>`;
   const form = $('#tform');
   wireListen(form);
@@ -254,6 +256,7 @@ async function renderLesson(id, params) {
         <span id="pageno" aria-live="polite">1 / 1</span>
         <button class="icon-btn" id="nextp" aria-label="Յաջորդ էջ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
       </div>
+      <button class="lang-btn" id="lang" aria-label="Դասի լեզուն"></button>
       <button class="icon-btn" id="instr" aria-label="Հրահանգներ" aria-expanded="false" aria-controls="drawer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h7M17 4v4M11 16v4"/></svg></button>
       <button class="icon-btn" id="full" aria-label="Ամբողջ էկրան"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     </header>
@@ -306,15 +309,18 @@ async function renderLesson(id, params) {
   const ICON_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>';
   const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" class="solid"/></svg>';
   let retry = null;
+  let note = '';
+  let noteAt = 0;
+  const notice = (m) => { note = m; noteAt = Date.now(); stateEl.textContent = m; };
 
   const player = new Player({
     board,
     lesson,
     teacher,
-    voiceOn: !status || status.voice !== false,
+    voiceOn: true,
     ui: {
       caption: (t) => { caption.textContent = t; },
-      notice: (m) => { stateEl.textContent = m; },
+      notice,
       error: (m, again) => {
         retry = again;
         stateEl.innerHTML = `${esc(m)} <button type="button" class="link" id="retry">Կրկին փորձել</button>`;
@@ -325,8 +331,8 @@ async function renderLesson(id, params) {
         pp.setAttribute('aria-label', paused ? 'Շարունակել' : 'Դադար');
         pp.disabled = !(s === 'teaching' || s === 'thinking');
         const text = {
-          thinking: 'Դասախօսը պատրաստուում է…',
-          teaching: paused ? 'Դադար։' : '',
+          thinking: Date.now() - noteAt < 4000 ? note : 'Դասախօսը պատրաստուում է…',
+          teaching: paused ? 'Դադար։' : (Date.now() - noteAt < 9000 ? note : ''),
           waiting: 'Դասախօսը սպասում է քո պատասխանին։',
           ended: 'Դասն աւարտուեց։ Կարող ես հարց տալ կամ խնդրել, որ շարունակի։',
           error: stateEl.textContent,
@@ -357,6 +363,22 @@ async function renderLesson(id, params) {
   });
 
   pp.addEventListener('click', () => player.setPaused(!player.paused));
+
+  // Language: Armenian ⇄ English. The teacher continues the same lesson in the other one.
+  const langBtn = $('#lang');
+  const showLang = () => {
+    langBtn.textContent = player.lang === 'en' ? 'EN' : 'Հայ';
+    langBtn.title = player.lang === 'en' ? 'Անցնել հայերէնի' : 'Անցնել անգլերէնի';
+    langBtn.setAttribute('aria-label', `Դասի լեզուն՝ ${player.lang === 'en' ? 'անգլերէն' : 'հայերէն'}. ${langBtn.title}`);
+  };
+  showLang();
+  langBtn.addEventListener('click', () => {
+    player.unlockAudio();
+    player.setLang(player.lang === 'en' ? 'hy' : 'en');
+    caption.textContent = '';
+    showLang();
+    notice(player.lang === 'en' ? 'Դասախօսը կը շարունակի անգլերէն։' : 'Դասախօսը կը շարունակի հայերէն։');
+  });
   $('#prev').addEventListener('click', () => {
     if (player.state === 'teaching' && !player.paused) player.setPaused(true);
     board.show(board.viewing - 1);
@@ -371,7 +393,8 @@ async function renderLesson(id, params) {
     overlay.hidden = true;
     player.unlockAudio();
     caption.textContent = '';
-    player.ask(q);
+    if (!player.messages.length) player.start(`Դասի թեման՝ ${lesson.title}\n${q}`);
+    else player.ask(q);
   });
 
   // Voice input, where the browser supports it.
@@ -383,7 +406,7 @@ async function renderLesson(id, params) {
     mic.addEventListener('click', () => {
       if (rec) { rec.stop(); return; }
       rec = new SR();
-      rec.lang = 'hy-AM';
+      rec.lang = player.lang === 'en' ? 'en-US' : 'hy-AM';
       rec.interimResults = true;
       rec.onresult = (ev) => {
         $('#q').value = Array.from(ev.results).map((r) => r[0].transcript).join(' ');

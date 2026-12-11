@@ -6,5 +6,8 @@
   "license": "UNLICENSED",
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "text2wav": "^0.0.14"
   }
 }

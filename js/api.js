@@ -44,13 +44,13 @@ export async function api(path, { method = 'GET', body, raw = false, signal, key
 
 const audioCache = new Map();
 
-// Speech for a sentence, as an object URL (cached for the session).
-export function ttsUrl(text, voice, rate) {
-  const k = `${voice}|${rate}|${text}`;
+// Speech for a sentence: { url, engine } where engine is "elevenlabs" or "espeak".
+// Cached for the session.
+export function ttsUrl(text, voice, rate, lang = 'hy') {
+  const k = `${voice}|${rate}|${lang}|${text}`;
   if (!audioCache.has(k)) {
-    const p = api('/tts', { method: 'POST', body: { text, voice, rate }, raw: true })
-      .then((r) => r.blob())
-      .then((b) => URL.createObjectURL(b));
+    const p = api('/tts', { method: 'POST', body: { text, voice, rate, lang }, raw: true })
+      .then(async (r) => ({ engine: r.headers.get('x-voice-engine') || '', url: URL.createObjectURL(await r.blob()) }));
     p.catch(() => audioCache.delete(k));
     audioCache.set(k, p);
   }

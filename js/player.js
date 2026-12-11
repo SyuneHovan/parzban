@@ -50,7 +50,31 @@ export class Player {
     this.seg = null; // segment being played
     this.next = null; // prefetched next segment
     this.voiceWarned = false;
+    this.espeakWarned = false;
     this.wakers = [];
+    this.lang = Player.langOf(this.messages);
+  }
+
+  // The lesson language: the latest [lang=xx] signal in the conversation.
+  static langOf(messages) {
+    let lang = 'hy';
+    for (const m of messages) {
+      if (m.role !== 'user') continue;
+      const all = [...String(m.content).matchAll(/\[lang=(en|hy)\]/g)];
+      if (all.length) lang = all[all.length - 1][1];
+    }
+    return lang;
+  }
+
+  // Switch language: the teacher continues the same lesson in the other language.
+  setLang(lang) {
+    if (lang === this.lang) return;
+    this.lang = lang;
+    const signal = lang === 'en'
+      ? '[lang=en] From now on, continue this lesson in English.'
+      : '[lang=hy] Այսուհետ դասը շարունակիր հայերէն։';
+    if (this.state === 'idle') { this.pendingSignal = signal; return; }
+    this.ask(signal);
   }
 
   // ---------- history ----------
@@ -165,7 +189,13 @@ export class Player {
   // ---------- audio ----------
   prepareAudio(item) {
     if (item.audio || item.t !== 'step' || !this.voiceOn || !String(item.say || '').trim()) return;
-    item.audio = ttsUrl(item.say, this.teacher.voice, this.teacher.rate).catch((err) => {
+    item.audio = ttsUrl(item.say, this.teacher.voice, this.teacher.rate, this.lang).then((r) => {
+      if (r.engine === 'espeak' && !this.espeakWarned) {
+        this.espeakWarned = true;
+        this.ui.notice('Խօսում է պահեստային (eSpeak) ձայնը. ElevenLabs-ը հիմա չի աշխատում կամ սահմանը սպառուել է։');
+      }
+      return r.url;
+    }).catch((err) => {
       if (!this.voiceWarned) {
         this.voiceWarned = true;
         this.ui.notice(`Ձայնը չաշխատեց, շարունակում եմ ենթագրերով. ${err.message}`);
@@ -261,6 +291,11 @@ export class Player {
 
   // ---------- main loop ----------
   async start(firstUserText) {
+    if (this.pendingSignal) {
+      if (firstUserText) firstUserText = `${firstUserText}\n${this.pendingSignal}`;
+      else this.pushUser(this.pendingSignal);
+      this.pendingSignal = null;
+    }
     if (firstUserText) this.pushUser(firstUserText);
     else if (!this.messages.length) return;
     else if (this.messages[this.messages.length - 1].role === 'assistant') this.pushUser(RETURNED);

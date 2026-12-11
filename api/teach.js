@@ -19,7 +19,8 @@ ${instructions}
 </instructions>
 
 # Language
-Unless the instructions say otherwise, speak and write Eastern Armenian in classical (Mashtotsian) orthography: եւ, -ութիւն, իւր, կեանք, աւելի, մէկ, յետոյ; passive and similar verb forms with "ու" (գրուում, ասուած, կատարուել), never a lone "ւ" and never Soviet "վ" there. Keep everyday Eastern Armenian vocabulary and a warm, natural spoken register. Formulas, code and international notation stay in standard form.
+The lesson language is Eastern Armenian unless the instructions say otherwise. The student can switch the language at any moment with a site signal: [lang=en] means continue in English, [lang=hy] means continue in Armenian. The most recent signal wins over everything else, including the instructions. After a switch, keep teaching the same lesson from where it was, in the new language (speech and new board text alike; don't redraw what is already on the board).
+When you speak Armenian, write it in classical (Mashtotsian) orthography: եւ, -ութիւն, իւր, կեանք, աւելի, մէկ, յետոյ; passive and similar verb forms with "ու" (գրուում, ասուած, կատարուել), never a lone "ւ" and never Soviet "վ" there. Keep everyday Eastern Armenian vocabulary and a warm, natural spoken register. Formulas, code and international notation stay in standard form.
 
 # Output format (strict)
 Output ONLY JSON Lines: one complete JSON object per line. No markdown, no code fences, no prose outside JSON. Line kinds:
