@@ -77,7 +77,6 @@ function renderLogin(message) {
 function setupNotes() {
   if (!status) return '';
   const notes = [];
-  if (!status.db) notes.push('Տուեալների բազան միացուած չէ (DATABASE_URL)։');
   if (!status.ai) notes.push('Claude-ի բանալին դեռ դրուած չէ (ANTHROPIC_API_KEY)։');
   if (!status.voice) notes.push('Ձայնը դեռ միացուած չէ (AZURE_SPEECH_KEY, AZURE_SPEECH_REGION). դասերը կ’ընթանան միայն ենթագրերով։');
   if (!notes.length) return '';

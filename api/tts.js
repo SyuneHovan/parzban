@@ -40,4 +40,4 @@ module.exports = handler(async (req, res) => {
   res.setHeader('Content-Type', 'audio/mpeg');
   res.setHeader('Cache-Control', 'private, max-age=86400');
   res.status(200).send(audio);
-}, { needsDb: false });
+});

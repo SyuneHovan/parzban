@@ -107,7 +107,10 @@ export class Player {
       try {
         const res = await api('/teach', {
           method: 'POST',
-          body: { teacher_id: this.teacher.id, messages },
+          body: {
+            teacher: { name: this.teacher.name, subject: this.teacher.subject, instructions: this.teacher.instructions },
+            messages,
+          },
           raw: true,
           signal: seg.controller.signal,
         });

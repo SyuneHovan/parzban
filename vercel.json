@@ -1,16 +1,44 @@
 {
   "cleanUrls": true,
   "functions": {
-    "api/teach.js": { "maxDuration": 120 },
-    "api/tts.js": { "maxDuration": 30 }
+    "api/teach.js": {
+      "maxDuration": 120
+    },
+    "api/tts.js": {
+      "maxDuration": 30
+    }
   },
   "headers": [
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/teachers",
+      "destination": "https://aghbyur.vercel.app/parzban/teachers"
+    },
+    {
+      "source": "/api/lessons",
+      "destination": "https://aghbyur.vercel.app/parzban/lessons"
+    },
+    {
+      "source": "/api/teachers/:id",
+      "destination": "https://aghbyur.vercel.app/parzban/teachers/:id"
+    },
+    {
+      "source": "/api/lessons/:id",
+      "destination": "https://aghbyur.vercel.app/parzban/lessons/:id"
     }
   ]
 }

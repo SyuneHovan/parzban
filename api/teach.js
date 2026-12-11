@@ -1,6 +1,6 @@
-const { db, handler, body, str, HttpError, methodNotAllowed } = require('./_lib');
+const { handler, body, str, HttpError, methodNotAllowed } = require('./_lib');
 
-// POST /api/teach { teacher_id, messages: [{ role, content }] }
+// POST /api/teach { teacher: { name, subject, instructions }, messages: [{ role, content }] }
 // Streams the next part of the lesson as plain text: one JSON object per line
 // (see the board protocol in the system prompt below).
 
@@ -110,9 +110,12 @@ module.exports = handler(async (req, res) => {
   if (!key) throw new HttpError(503, 'Claude-ի բանալին կարգաւորուած չէ (ANTHROPIC_API_KEY)։');
 
   const b = body(req);
-  const teacherId = Number.parseInt(b.teacher_id, 10);
-  const { rows } = await db().query('SELECT * FROM parzban_teachers WHERE id = $1', [teacherId]);
-  if (!rows[0]) throw new HttpError(404, 'Դասախօսը չգտնուեց։');
+  const t = b.teacher && typeof b.teacher === 'object' ? b.teacher : {};
+  const teacher = {
+    name: str(t.name, 80).trim() || 'Դասախօս',
+    subject: str(t.subject, 300).trim(),
+    instructions: str(t.instructions, 8000),
+  };
   const messages = prepareMessages(b.messages);
 
   const upstream = await fetch('https://api.anthropic.com/v1/messages', {
@@ -126,7 +129,7 @@ module.exports = handler(async (req, res) => {
       model: MODEL(),
       max_tokens: 4000,
       stream: true,
-      system: systemPrompt(rows[0]),
+      system: systemPrompt(teacher),
       messages,
     }),
   });

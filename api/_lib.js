@@ -1,55 +1,13 @@
-// Shared helpers for the API functions: database, schema, access key, errors.
+// Shared helpers for the API functions: access key, errors, input checks.
+// Teachers and lessons live in the aghbyur backend (see vercel.json rewrites).
 // Files whose names start with "_" are not turned into endpoints by Vercel.
-const { Pool } = require('pg');
 const { timingSafeEqual, createHash } = require('crypto');
-
-let pool = null;
-let schemaReady = null;
 
 class HttpError extends Error {
   constructor(status, message) {
     super(message);
     this.status = status;
   }
-}
-
-function db() {
-  if (!pool) {
-    const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
-    if (!url) throw new HttpError(503, 'Տուեալների բազան կարգաւորուած չէ (DATABASE_URL)։');
-    pool = new Pool({ connectionString: url, max: 3 });
-  }
-  return pool;
-}
-
-async function ready() {
-  if (!schemaReady) {
-    schemaReady = (async () => {
-      const p = db();
-      await p.query(`CREATE TABLE IF NOT EXISTS parzban_teachers (
-        id SERIAL PRIMARY KEY,
-        name TEXT NOT NULL,
-        subject TEXT NOT NULL DEFAULT '',
-        instructions TEXT NOT NULL DEFAULT '',
-        voice TEXT NOT NULL DEFAULT 'hy-AM-AnahitNeural',
-        rate INTEGER NOT NULL DEFAULT -8,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )`);
-      await p.query(`CREATE TABLE IF NOT EXISTS parzban_lessons (
-        id SERIAL PRIMARY KEY,
-        teacher_id INTEGER NOT NULL REFERENCES parzban_teachers(id) ON DELETE CASCADE,
-        title TEXT NOT NULL DEFAULT '',
-        messages JSONB NOT NULL DEFAULT '[]'::jsonb,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )`);
-    })().catch((err) => {
-      schemaReady = null;
-      throw err;
-    });
-  }
-  return schemaReady;
 }
 
 function keysMatch(given, expected) {
@@ -65,12 +23,6 @@ function checkKey(req) {
   if (!expected) throw new HttpError(503, 'Մուտքի բանալին կարգաւորուած չէ (PARZBAN_KEY)։');
   const given = req.headers['x-parzban-key'];
   if (!given || !keysMatch(given, expected)) throw new HttpError(401, 'Սխալ մուտքի բանալի։');
-}
-
-function idParam(req) {
-  const id = Number.parseInt(req.query.id, 10);
-  if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Սխալ համար։');
-  return id;
 }
 
 function body(req) {
@@ -102,12 +54,11 @@ function rate(value, fallback = -8) {
   return Math.max(-50, Math.min(50, n));
 }
 
-// Wraps a handler: access key, schema, JSON errors.
-function handler(fn, { needsDb = true } = {}) {
+// Wraps a handler: access key, JSON errors.
+function handler(fn) {
   return async (req, res) => {
     try {
       checkKey(req);
-      if (needsDb) await ready();
       await fn(req, res);
     } catch (err) {
       const status = err.status || 500;
@@ -125,4 +76,4 @@ function methodNotAllowed() {
   return new HttpError(405, 'Այս գործողութիւնը չի թոյլատրուում։');
 }
 
-module.exports = { db, ready, handler, HttpError, idParam, body, str, voice, rate, VOICE_RE, methodNotAllowed };
+module.exports = { handler, HttpError, body, str, voice, rate, VOICE_RE, methodNotAllowed };
