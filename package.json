@@ -1,0 +1,11 @@
+{
+  "name": "parzban",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Պարզբան — whiteboard lessons: an AI teacher who talks and draws.",
+  "license": "UNLICENSED",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "pg": "^8.16.3"
+  }
+}
